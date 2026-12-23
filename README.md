@@ -1,5 +1,7 @@
 # OPERATOR · CAGGY BIRD 自动游玩脚本
 
+[简体中文](README.md) | [English](README.en.md)
+
 面向 Windows Steam 版 OPERATOR 内置小游戏 **CAGGY BIRD** 的无限自动游玩脚本。通过 Frida 在游戏进程内读取状态，在合适的时机调用游戏自己的点击处理函数让鸟扑翼；撞柱或落地后会按正常流程自动重开，直到你手动停止或退出游戏。
 
 ![游戏内 1000 分结算画面](docs/screenshot.jpg)
@@ -70,6 +72,7 @@
 | `scripts/caggy_autopilot.js` | 游戏内无限自动游玩逻辑 |
 | `requirements.txt` | Python 依赖（Frida 16.7.19） |
 | `docs/screenshot.jpg` | 1000 分结算的游戏内截图 |
+| `README.md` / `README.en.md` | 中文 / English documentation |
 
 ## 许可证
 
