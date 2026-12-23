@@ -1,0 +1,10 @@
+.venv/
+tmp/
+recon/
+backup/
+tools/
+__pycache__/
+*.pyc
+*.log
+*.jsonl
+
