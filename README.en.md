@@ -16,7 +16,7 @@ An endless autoplay script for **CAGGY BIRD**, the mini-game inside the Windows 
 ## Requirements
 
 - Windows x64 with the Steam version of OPERATOR installed and running.
-- The current offsets target **OPERATOR 0.10.0.4593 / Unity 6000.7.1f1 (IL2CPP metadata v112)**. A game update may require re-adaptation.
+- Supports **OPERATOR 0.10.0.4593** and **OPERATOR 0.10.0.4595** (the 2026-12-27 update) on Unity 6000.7.1f1 (IL2CPP metadata v112). The launcher checks the actual `GameAssembly.dll` size and selects the matching method-address profile; unsupported builds exit with a clear message.
 - Python 3.12 x64. The dependency is pinned to `frida==16.7.19` (see `requirements.txt`).
 
 This repository does not include the game, game assets, analysis tools, personal saves, or logs.
@@ -51,6 +51,7 @@ Optional arguments:
 - **200 points**: highest rank **Level 20 · General**, all 20 skins unlocked.
 - **1000 points**: cleared in one continuous run with zero deaths, about 1433.9 seconds of game time and 8307 flaps; unlocked `ACHIEVEMENT_CAGGYBIRD` and `ACHIEVEMENT_CAGGYBIRDPRO`.
 - The default endless mode still starts a new run and keeps scoring when the existing best is already 1000.
+- **2026-12-27 update to `0.10.0.4595`**: the `CaggyGame` / `CaggySim` logic and field layout are unchanged; compiled method addresses moved. v1.0.1 adds the new version profile and was verified live on the updated game to start a run and keep flapping and scoring (best score remained 1000).
 
 ## How it works and scope
 
@@ -61,7 +62,7 @@ Optional arguments:
 - To keep the game from auto-pausing when the mouse leaves the phone, the script sets `OS.HasPointer` to `true` each frame, simulating a cursor resting on the phone. It does not modify any other game state.
 - It does not modify any game files, call score or unlock commands, or directly set a victory state.
 
-The field offsets and method addresses are specific to the tested game version. The script is intended for local single-player use, learning, and automation experiments; do not use it in competitive online play or in ways that affect other players.
+The field offsets and method addresses are specific to the supported game versions. The script is intended for local single-player use, learning, and automation experiments; do not use it in competitive online play or in ways that affect other players.
 
 ## Files
 

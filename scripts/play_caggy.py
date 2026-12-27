@@ -53,6 +53,32 @@ def find_operator_pid():
     return found[0]
 
 
+def get_game_assembly_file_size(pid):
+    """Return the on-disk size of the GameAssembly.dll used by the process."""
+    kernel32 = ctypes.windll.kernel32
+    kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.QueryFullProcessImageNameW.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)]
+    kernel32.QueryFullProcessImageNameW.restype = wintypes.BOOL
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel32.CloseHandle.restype = wintypes.BOOL
+    handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        raise SystemExit(f"无法读取 OPERATOR 进程信息（PID {pid}）。")
+    try:
+        buf = ctypes.create_unicode_buffer(32768)
+        length = wintypes.DWORD(len(buf))
+        if not kernel32.QueryFullProcessImageNameW(handle, 0, buf, ctypes.byref(length)):
+            raise SystemExit(f"无法获取 PID {pid} 的可执行文件路径。")
+        exe_path = Path(buf.value)
+    finally:
+        kernel32.CloseHandle(handle)
+    assembly = exe_path.parent / "GameAssembly.dll"
+    if not assembly.is_file():
+        raise SystemExit(f"未找到游戏模块：{assembly}")
+    return assembly.stat().st_size
+
+
 def main():
     parser = argparse.ArgumentParser(description="CAGGY BIRD endless normal-play autopilot")
     parser.add_argument("--pid", type=int, help="OPERATOR 进程 PID；默认按游戏窗口自动查找")
@@ -69,13 +95,21 @@ def main():
     done = threading.Event()
     killed_by_user = {"flag": False}
     detached = {"flag": False}
+    fatal = {"message": None}
 
-    config = {"margin": args.margin, "aimBias": args.bias, "logEverySteps": 120}
+    config = {
+        "margin": args.margin,
+        "aimBias": args.bias,
+        "logEverySteps": 120,
+        "gameAssemblyFileSize": get_game_assembly_file_size(pid),
+    }
     source = "const __CAGGY_CONFIG = " + json.dumps(config) + ";\n" + agent_path.read_text(encoding="utf-8")
 
     def on_message(message, data):
         if message.get("type") != "send":
             print("FRIDA_MESSAGE", json.dumps(message, ensure_ascii=False), flush=True)
+            fatal["message"] = "Frida agent error"
+            done.set()
             return
         p = message.get("payload")
         if not isinstance(p, dict):
@@ -85,7 +119,11 @@ def main():
             f.write(json.dumps(p, ensure_ascii=False) + "\n")
         ev = p.get("event")
         if ev == "loaded":
-            print("已加载无限模式注入脚本；等待 OPERATOR 中的 CAGGY BIRD 界面…（按 Ctrl+C 停止）", flush=True)
+            print(f"已加载无限模式注入脚本（版本配置 {p.get('gameVersionProfile', '?')}）；等待 OPERATOR 中的 CAGGY BIRD 界面…（按 Ctrl+C 停止）", flush=True)
+        elif ev == "unsupported-version":
+            print("不支持的 OPERATOR 版本：GameAssembly.dll 磁盘大小 " + str(p.get("gameAssemblyFileSize")) + "；当前脚本支持的版本配置：" + json.dumps(p.get("supported"), ensure_ascii=False), flush=True)
+            fatal["message"] = "unsupported game version"
+            done.set()
         elif ev == "attached":
             pr = p.get("progress") or {}
             kind = "重新连接" if p.get("reattached") else "连接"
@@ -144,6 +182,8 @@ def main():
         except Exception:
             pass
     print(f"日志：{log_path}")
+    if fatal["message"]:
+        raise SystemExit(1)
     if detached["flag"] and not killed_by_user["flag"]:
         raise SystemExit(1)
 

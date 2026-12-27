@@ -13,7 +13,11 @@
 //     This tells CaggyGame that the mouse is still over the open phone; without
 //     it the game auto-pauses when driven without a real moving mouse.
 //
-// Version-specific RVAs are for OPERATOR 0.10.0.4593 / Unity 6000.7.1f1.
+// Method RVAs are selected by the on-disk GameAssembly.dll size, which the
+// Python launcher passes as __CAGGY_CONFIG.gameAssemblyFileSize. Both profiles
+// use Unity 6000.7.1f1 and the same CaggyGame/CaggySim field layout.
+//   * OPERATOR 0.10.0.4593 (GameAssembly.dll size 105803776)
+//   * OPERATOR 0.10.0.4595 (GameAssembly.dll size 106560512, 2026-12-27 update)
 //
 // The Python launcher may prepend: const __CAGGY_CONFIG = {...};
 const DEFAULTS = {
@@ -23,13 +27,24 @@ const DEFAULTS = {
 };
 const CONFIG = Object.assign({}, DEFAULTS, typeof __CAGGY_CONFIG === 'undefined' ? {} : __CAGGY_CONFIG);
 
-const base = Process.getModuleByName('GameAssembly.dll').base;
+const gameModule = Process.getModuleByName('GameAssembly.dll');
+const base = gameModule.base;
+const PROFILES = [
+  { version: '0.10.0.4593', gameAssemblyFileSize: 105803776, tick: 0x0086EB50, stepOnce: 0x0087A960, fieldPress: 0x00865200 },
+  { version: '0.10.0.4595', gameAssemblyFileSize: 106560512, tick: 0x00918AF0, stepOnce: 0x00924A00, fieldPress: 0x0090F1A0 }
+];
+const gameAssemblyFileSize = typeof __CAGGY_CONFIG === 'undefined' ? undefined : __CAGGY_CONFIG.gameAssemblyFileSize;
+const profile = PROFILES.find(p => p.gameAssemblyFileSize === gameAssemblyFileSize);
+if (!profile) {
+  send({ event: 'unsupported-version', gameAssemblyFileSize, gameAssemblyMappedSize: gameModule.size, supported: PROFILES.map(p => ({ version: p.version, gameAssemblyFileSize: p.gameAssemblyFileSize })) });
+  throw new Error('Unsupported OPERATOR GameAssembly.dll build; no method-offset profile matches');
+}
 const ex = {};
 for (const e of Module.enumerateExportsSync('GameAssembly.dll')) ex[e.name] = e.address;
 const getClass = new NativeFunction(ex['il2cpp_object_get_class'], 'pointer', ['pointer']);
 const gm = new NativeFunction(ex['il2cpp_class_get_method_from_name'], 'pointer', ['pointer', 'pointer', 'int']);
 function cs(s) { return Memory.allocUtf8String(s); }
-const fieldFn = new NativeFunction(base.add(0x00865200), 'void', ['pointer', 'pointer']);
+const fieldFn = new NativeFunction(base.add(profile.fieldPress), 'void', ['pointer', 'pointer']);
 
 // Field offsets recovered from the IL2CPP metadata of the version above.
 const F = {
@@ -142,7 +157,7 @@ function bindGame(g) {
   send({ event: 'attached', reattached: startedAt > 0 && attempts > 0, game: game.toString(), progress: pr, state: snapshot(sim) });
 }
 
-Interceptor.attach(base.add(0x0086EB50), { onEnter(args) { // CaggyGame.Tick
+Interceptor.attach(base.add(profile.tick), { onEnter(args) { // CaggyGame.Tick
   try {
     // Also supports closing and reopening Caggy Bird while the launcher keeps running.
     if (game === null || !args[0].equals(game)) bindGame(args[0]);
@@ -155,7 +170,7 @@ Interceptor.attach(base.add(0x0086EB50), { onEnter(args) { // CaggyGame.Tick
   } catch (e) { reportError('tick', e); }
 }});
 
-Interceptor.attach(base.add(0x0087A960), { onEnter(args) { // CaggySim.StepOnce
+Interceptor.attach(base.add(profile.stepOnce), { onEnter(args) { // CaggySim.StepOnce
   if (game === null || !args[0].equals(sim)) return;
   try {
     const s = args[0];
@@ -216,4 +231,4 @@ Interceptor.attach(base.add(0x0087A960), { onEnter(args) { // CaggySim.StepOnce
   } catch (e) { reportError('step', e); }
 }});
 
-send({ event: 'loaded', base: base.toString(), config: CONFIG, mode: 'endless' });
+send({ event: 'loaded', base: base.toString(), gameVersionProfile: profile.version, config: CONFIG, mode: 'endless' });
